@@ -22,33 +22,34 @@ EvidenceAlpha uses an **agent-based architecture** coordinated by a central orch
 ```mermaid
 graph TD
     %% App Entry & Orchestration
-    UI[app.py Streamlit UI] -->|Triggers Async Run| Orch[orchestrator.py ResearchOrchestrator]
+    UI["app.py Streamlit UI"] -->|Triggers Async Run| Orch["orchestrator.py ResearchOrchestrator"]
     
     %% Storage
-    Orch -->|Persists Run & Reports| DB[(database.py SQLite DB)]
+    Orch -->|Persists Run & Reports| DB[("database.py SQLite DB")]
     
     %% Phase 1: Parallel Data Acquisition
-    subgraph Data Acquisition (Parallel)
-        Orch --> MD[MarketDataAgent]
-        Orch --> FN[FinancialNewsAgent]
-        Orch --> SEC[SecFilingAgent]
+    subgraph DataAcquisition ["Data Acquisition (Parallel)"]
+        Orch --> MD["MarketDataAgent"]
+        Orch --> FN["FinancialNewsAgent"]
+        Orch --> SEC["SecFilingAgent"]
     end
     
     %% External Data Providers
-    MD -->|Finnhub API / Mock| MarketData[(Finnhub Quotes)]
-    FN -->|Finnhub API / Mock| NewsData[(Finnhub News)]
-    SEC -->|SEC EDGAR API / Mock| SecData[(SEC EDGAR)]
+    MD -->|Finnhub API / Mock| MarketData[("Finnhub Quotes")]
+    FN -->|Finnhub API / Mock| NewsData[("Finnhub News")]
+    SEC -->|SEC EDGAR API / Mock| SecData[("SEC EDGAR")]
     
     %% Phase 2: Processing & Reasoning
-    subgraph Analysis & Insight Generation
-        Orch -->|Analyzes News Content| SA[SentimentAgent]
-        Orch -->|Synthesizes All Evidence| RA[MarketReasoningAgent]
+    subgraph AnalysisInsight ["Analysis & Insight Generation"]
+        Orch -->|Analyzes News Content| SA["SentimentAgent"]
+        Orch -->|Synthesizes All Evidence| RA["MarketReasoningAgent"]
     end
     
     %% Analysis Backends
-    SA -->|ProsusAI/FinBERT or Lexical| Sentiment[(Sentiment Engine)]
-    RA -->|OpenAI GPT-5 or Local Mock| LLM[(OpenAI Reasoning)]
+    SA -->|ProsusAI/FinBERT or Lexical| Sentiment[("Sentiment Engine")]
+    RA -->|OpenAI GPT-5 or Local Mock| LLM[("OpenAI Reasoning")]
 ```
+
 
 ### Architectural Flow:
 1. **Trigger**: The user selects or inputs a ticker and clicks **Run Research** in the Streamlit UI.
