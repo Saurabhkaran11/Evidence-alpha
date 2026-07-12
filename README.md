@@ -1,10 +1,78 @@
-# EvidenceAlpha
+# EvidenceAlpha 📊
 
-EvidenceAlpha is a local market-research dashboard. It is automated research, not financial advice, and it never places trades.
+EvidenceAlpha is a local market-research dashboard that retrieves real-time market data, company news, and SEC filings for a given stock ticker. It analyzes the acquired evidence to explain recent market movements and presents a unified report, tracking the health and performance of each individual agent.
 
-## Setup
+> [!NOTE]
+> This is automated market research for informational and educational use. It is **not** personalized investment advice and does **not** place any trades.
 
-macOS and Linux:
+---
+
+## 🎬 Video Simulation
+
+See EvidenceAlpha in action. The recording below demonstrates running a research run on `NVDA` ticker in live mode:
+
+![EvidenceAlpha Simulation](docs/simulation.webp)
+
+---
+
+## 🏗️ System Architecture
+
+EvidenceAlpha uses an **agent-based architecture** coordinated by a central orchestrator. Each agent runs independently, preserving individual failure boundaries (i.e., if one integration fails, the rest of the research continues).
+
+```mermaid
+graph TD
+    %% App Entry & Orchestration
+    UI[app.py Streamlit UI] -->|Triggers Async Run| Orch[orchestrator.py ResearchOrchestrator]
+    
+    %% Storage
+    Orch -->|Persists Run & Reports| DB[(database.py SQLite DB)]
+    
+    %% Phase 1: Parallel Data Acquisition
+    subgraph Data Acquisition (Parallel)
+        Orch --> MD[MarketDataAgent]
+        Orch --> FN[FinancialNewsAgent]
+        Orch --> SEC[SecFilingAgent]
+    end
+    
+    %% External Data Providers
+    MD -->|Finnhub API / Mock| MarketData[(Finnhub Quotes)]
+    FN -->|Finnhub API / Mock| NewsData[(Finnhub News)]
+    SEC -->|SEC EDGAR API / Mock| SecData[(SEC EDGAR)]
+    
+    %% Phase 2: Processing & Reasoning
+    subgraph Analysis & Insight Generation
+        Orch -->|Analyzes News Content| SA[SentimentAgent]
+        Orch -->|Synthesizes All Evidence| RA[MarketReasoningAgent]
+    end
+    
+    %% Analysis Backends
+    SA -->|ProsusAI/FinBERT or Lexical| Sentiment[(Sentiment Engine)]
+    RA -->|OpenAI GPT-5 or Local Mock| LLM[(OpenAI Reasoning)]
+```
+
+### Architectural Flow:
+1. **Trigger**: The user selects or inputs a ticker and clicks **Run Research** in the Streamlit UI.
+2. **Parallel Acquisition**: The `ResearchOrchestrator` schedules the `MarketDataAgent`, `FinancialNewsAgent`, and `SecFilingAgent` concurrently using `asyncio.gather`.
+3. **Sentiment Analysis**: The orchestrator pipes the collected news to the `SentimentAgent` to compute a market sentiment score.
+4. **Reasoning Synthesis**: All evidence and sentiment metrics are sent to the `MarketReasoningAgent` (utilizing OpenAI GPT models or local deterministic fallbacks) to generate a movement explanation and confidence metric.
+5. **Persistence**: The results, individual evidence items, overall health, and reasoning reports are persisted into the SQLite database.
+6. **UI Render**: The UI displays the research report, agent health metrics, and historic data.
+
+---
+
+## 🌟 Key Features
+
+* **Resilient Parallel Pipeline**: Data agents run asynchronously; failures in one source (e.g. missing API keys) are isolated and do not crash the run.
+* **Unified Evidence Contracts**: All agents output a standard `AgentResult` enclosing `EvidenceItem` logs.
+* **Sentiment Modeling**: Classifies company news sentiment dynamically (using a lightweight lexical analyzer or a Hugging Face FinBERT pipeline).
+* **LLM-Powered Reasoning**: Synthesizes market quotes, news sentiment, and SEC filings to produce movement explanations.
+* **SQLite Audit Trail**: Logs every research cycle, agent latency, and retrieved evidence item locally.
+
+---
+
+## ⚙️ Setup
+
+### macOS and Linux:
 
 ```bash
 python -m venv .venv
@@ -14,9 +82,9 @@ cp .env.example .env
 streamlit run app.py
 ```
 
-Windows PowerShell:
+### Windows PowerShell:
 
-```powershell
+```bash
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -24,80 +92,37 @@ Copy-Item .env.example .env
 streamlit run app.py
 ```
 
-The exact normal startup command is:
+The Streamlit dashboard will launch on `http://localhost:8501` (or next available port).
 
-```bash
-streamlit run app.py
-```
+---
 
-## Deterministic mock demo
+## 🧪 Deterministic Mock Demo
 
-Mock mode performs no provider network requests. Run the complete configured watchlist once with:
+If you want to run the application without external API keys, set `MOCK_MODE=true` in your `.env`. You can also trigger a mock-run of the entire watchlist via the monitor script:
 
 ```bash
 MOCK_MODE=true SENTIMENT_BACKEND=lexical python monitor.py --once
 ```
 
-The Streamlit dashboard uses the same `MOCK_MODE=true` setting when launched normally.
+---
 
-## Live configuration
+## 🔌 Live Configuration
 
-Set `MOCK_MODE=false` and configure the integrations you want to enable:
+To use live services, set `MOCK_MODE=false` in `.env` and fill in the following parameters:
 
-- `MARKET_DATA_API_KEY`: required for live Finnhub market quotes.
-- `NEWS_API_KEY`: required for live Finnhub company news. It may contain the same Finnhub token as the market-data key, but ownership remains separate.
-- `SEC_USER_AGENT`: required for live SEC EDGAR metadata and must contain an application name and real contact email.
-- `OPENAI_API_KEY` and `OPENAI_MODEL`: both required for OpenAI reasoning. If either is missing, local deterministic reasoning is used.
+* `MARKET_DATA_API_KEY`: Finnhub API token for quotes.
+* `NEWS_API_KEY`: Finnhub API token for company news.
+* `SEC_USER_AGENT`: Identification string for SEC EDGAR requests (e.g., `AppName user@domain.com`).
+* `OPENAI_API_KEY` & `OPENAI_MODEL`: OpenAI credentials for the reasoning generator (e.g., model `gpt-5-mini` or similar).
 
-Optional configuration:
+---
 
-- `MARKET_DATA_BASE_URL` and `NEWS_API_BASE_URL`: provider base-URL overrides.
-- `SENTIMENT_BACKEND=huggingface`: enables optional local model sentiment.
-- `HUGGINGFACE_MODEL_ID`: model identifier; defaults to `ProsusAI/finbert`.
-- `HUGGINGFACE_TOKEN`: needed only for a remote or gated Hugging Face model.
-- `DATABASE_PATH`, `DEFAULT_WATCHLIST`, `NEWS_LOOKBACK_HOURS`, `MINIMUM_CONFIDENCE`, and `HTTP_TIMEOUT_SECONDS`: local runtime controls documented in `.env.example`.
+## 🩺 Validation
 
-Missing provider credentials disable only their related integration. No key values are shown in the dashboard or stored in SQLite.
-
-## Optional Hugging Face sentiment
-
-The default lexical backend needs no model download. For Hugging Face mode, install a compatible PyTorch build for your platform separately:
+To run compilation, code formatting, linting, and unit tests, use:
 
 ```bash
-pip install torch
-```
-
-Then set:
-
-```dotenv
-SENTIMENT_BACKEND=huggingface
-HUGGINGFACE_MODEL_ID=ProsusAI/finbert
-```
-
-If PyTorch, Transformers, or the selected model is unavailable, sentiment degrades safely to the lexical backend.
-
-## Local monitoring
-
-Run one sequential cycle for every ticker in `DEFAULT_WATCHLIST`:
-
-```bash
-python monitor.py --once
-```
-
-Repeat at a controlled interval of at least five minutes:
-
-```bash
-python monitor.py --interval-minutes 15
-```
-
-The monitor persists through the normal orchestrator, prints only concise redacted summaries, and continues after individual ticker failures. Stop interval mode with `Ctrl+C`. Notifications are not implemented.
-
-## Validation
-
-Run the complete validation sequence from the repository root:
-
-```bash
-python -m compileall .
-ruff check .
-pytest -q
+python -m compileall app.py monitor.py evidence_alpha tests
+ruff check app.py monitor.py evidence_alpha tests
+pytest tests
 ```
